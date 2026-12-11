@@ -27,6 +27,18 @@
   align-self: stretch;
 }
 
+.add-mentor-button {
+  margin-top: 16px;
+  padding: 10px 14px;
+  align-self: stretch;
+}
+
+.mentor-success {
+  margin-top: 12px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
 .main {
   flex: 1;
   min-width: 0;

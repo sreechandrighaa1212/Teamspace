@@ -16,8 +16,16 @@ const priorities = {
   LOW: { label: 'Low', color: '#d6f5e6' },
 }
 
+const roleLabels = {
+  ADMIN: 'Admin',
+  MENTOR: 'Mentor',
+  MEMBER: 'Team member',
+}
+
 function Board() {
   const navigate = useNavigate()
+  const role = localStorage.getItem('role')
+  const name = localStorage.getItem('name')
   const [team, setTeam] = useState(null)
   const [tasks, setTasks] = useState([])
   const [loading, setLoading] = useState(true)
@@ -33,6 +41,13 @@ function Board() {
   const [chatError, setChatError] = useState('')
   const [chatLoaded, setChatLoaded] = useState(false)
   const [isSendingMessage, setIsSendingMessage] = useState(false)
+  const [isMentorModalOpen, setIsMentorModalOpen] = useState(false)
+  const [mentorName, setMentorName] = useState('')
+  const [mentorEmail, setMentorEmail] = useState('')
+  const [mentorPassword, setMentorPassword] = useState('')
+  const [mentorError, setMentorError] = useState('')
+  const [mentorSuccess, setMentorSuccess] = useState('')
+  const [isAddingMentor, setIsAddingMentor] = useState(false)
   const chatEndRef = useRef(null)
 
   useEffect(() => {
@@ -123,7 +138,7 @@ function Board() {
 
   function logout() {
     localStorage.clear()
-    navigate('/login', { replace: true })
+    navigate('/', { replace: true })
   }
 
   async function moveTask(task, direction) {
@@ -174,6 +189,29 @@ function Board() {
     }
   }
 
+  async function addMentor(event) {
+    event.preventDefault()
+    setMentorError('')
+    setMentorSuccess('')
+    setIsAddingMentor(true)
+    try {
+      await api.post('/mentors', {
+        name: mentorName,
+        email: mentorEmail,
+        password: mentorPassword,
+      })
+      setMentorName('')
+      setMentorEmail('')
+      setMentorPassword('')
+      setIsMentorModalOpen(false)
+      setMentorSuccess('Mentor added')
+    } catch (requestError) {
+      setMentorError(getApiErrorMessage(requestError, 'Unable to add the mentor. Please try again.'))
+    } finally {
+      setIsAddingMentor(false)
+    }
+  }
+
   async function sendChatMessage(event) {
     event.preventDefault()
     const text = chatText.trim()
@@ -210,6 +248,10 @@ function Board() {
               TeamSpace
             </h1>
             <div className="team-details">
+              <p className="text-xs font-medium text-[#766c87]">Signed in as {name || 'User'}</p>
+              <span className="mt-2 inline-block rounded-full bg-[#dcefff] px-3 py-1 text-xs font-semibold text-[#59458e]">
+                {roleLabels[role] || role}
+              </span>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#93899f]">Your team</p>
               <p className="mt-2 break-words text-lg font-semibold">{team?.name || 'Loading team…'}</p>
               {team?.inviteCode && (
@@ -220,6 +262,24 @@ function Board() {
               )}
             </div>
           </div>
+          {role === 'ADMIN' && (
+            <button
+              className="add-mentor-button rounded-xl bg-[#d6f5e6] text-sm font-semibold text-[#2d2540] transition hover:bg-[#c2edda] focus:outline-none focus:ring-4 focus:ring-[#d6f5e6]"
+              onClick={() => {
+                setMentorError('')
+                setMentorSuccess('')
+                setIsMentorModalOpen(true)
+              }}
+              type="button"
+            >
+              + Add mentor
+            </button>
+          )}
+          {mentorSuccess && (
+            <p className="mentor-success rounded-xl bg-[#d6f5e6] text-sm font-medium text-[#2d2540]" role="status">
+              {mentorSuccess}
+            </p>
+          )}
           <button
             className="logout rounded-xl border border-[#e7e0f0] text-left text-sm font-semibold text-[#6e657e] transition hover:bg-[#f6f0ff]"
             onClick={logout}
@@ -237,16 +297,18 @@ function Board() {
                 Task board
               </h2>
             </div>
-            <button
-              className="rounded-xl bg-[#cdbfff] px-5 py-3 font-semibold transition hover:bg-[#bdaaf8] focus:outline-none focus:ring-4 focus:ring-[#cdbfff]/40"
-              onClick={() => {
-                setError('')
-                setIsModalOpen(true)
-              }}
-              type="button"
-            >
-              + New task
-            </button>
+            {role !== 'MENTOR' && (
+              <button
+                className="rounded-xl bg-[#cdbfff] px-5 py-3 font-semibold transition hover:bg-[#bdaaf8] focus:outline-none focus:ring-4 focus:ring-[#cdbfff]/40"
+                onClick={() => {
+                  setError('')
+                  setIsModalOpen(true)
+                }}
+                type="button"
+              >
+                + New task
+              </button>
+            )}
           </header>
 
           {error && (
@@ -292,36 +354,42 @@ function Board() {
                             {task.assigneeName && (
                               <p className="mt-3 text-xs text-[#766c87]">Assigned to {task.assigneeName}</p>
                             )}
-                            <div className="card-actions">
-                              <div className="card-move-actions">
-                                <button
-                                  aria-label={`Move ${task.title} to previous column`}
-                                  className="rounded-lg px-2 py-1 text-sm text-[#766c87] transition hover:bg-[#f6f0ff] disabled:cursor-not-allowed disabled:opacity-40"
-                                  disabled={columnIndex === 0 || isPending}
-                                  onClick={() => moveTask(task, -1)}
-                                  type="button"
-                                >
-                                  ←
-                                </button>
-                                <button
-                                  aria-label={`Move ${task.title} to next column`}
-                                  className="rounded-lg px-2 py-1 text-sm text-[#766c87] transition hover:bg-[#f6f0ff] disabled:cursor-not-allowed disabled:opacity-40"
-                                  disabled={columnIndex === columns.length - 1 || isPending}
-                                  onClick={() => moveTask(task, 1)}
-                                  type="button"
-                                >
-                                  →
-                                </button>
+                            {role !== 'MENTOR' && (
+                              <div className="card-actions">
+                                {role === 'ADMIN' && (
+                                  <div className="card-move-actions">
+                                    <button
+                                      aria-label={`Move ${task.title} to previous column`}
+                                      className="rounded-lg px-2 py-1 text-sm text-[#766c87] transition hover:bg-[#f6f0ff] disabled:cursor-not-allowed disabled:opacity-40"
+                                      disabled={columnIndex === 0 || isPending}
+                                      onClick={() => moveTask(task, -1)}
+                                      type="button"
+                                    >
+                                      ←
+                                    </button>
+                                    <button
+                                      aria-label={`Move ${task.title} to next column`}
+                                      className="rounded-lg px-2 py-1 text-sm text-[#766c87] transition hover:bg-[#f6f0ff] disabled:cursor-not-allowed disabled:opacity-40"
+                                      disabled={columnIndex === columns.length - 1 || isPending}
+                                      onClick={() => moveTask(task, 1)}
+                                      type="button"
+                                    >
+                                      →
+                                    </button>
+                                  </div>
+                                )}
+                                {role === 'ADMIN' && (
+                                  <button
+                                    className="rounded-lg px-2 py-1 text-xs font-medium text-[#a75c78] transition hover:bg-[#fff1f6] disabled:cursor-not-allowed disabled:opacity-50"
+                                    disabled={isPending}
+                                    onClick={() => deleteTask(task.id)}
+                                    type="button"
+                                  >
+                                    Delete
+                                  </button>
+                                )}
                               </div>
-                              <button
-                                className="rounded-lg px-2 py-1 text-xs font-medium text-[#a75c78] transition hover:bg-[#fff1f6] disabled:cursor-not-allowed disabled:opacity-50"
-                                disabled={isPending}
-                                onClick={() => deleteTask(task.id)}
-                                type="button"
-                              >
-                                Delete
-                              </button>
-                            </div>
+                            )}
                           </article>
                         )
                       })}
@@ -457,6 +525,93 @@ function Board() {
                   type="submit"
                 >
                   {isSubmitting ? 'Creating…' : 'Create task'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {isMentorModalOpen && (
+        <div
+          className="modal-overlay"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !isAddingMentor) setIsMentorModalOpen(false)
+          }}
+        >
+          <section
+            aria-labelledby="add-mentor-title"
+            aria-modal="true"
+            className="modal-dialog rounded-3xl bg-white p-6 shadow-2xl sm:p-8"
+            role="dialog"
+          >
+            <div className="modal-header">
+              <h2 className="text-2xl font-bold" id="add-mentor-title" style={{ fontFamily: "'Poppins', sans-serif" }}>
+                Add mentor
+              </h2>
+              <button
+                aria-label="Close dialog"
+                className="rounded-lg px-3 py-1 text-xl text-[#766c87] hover:bg-[#f6f0ff]"
+                disabled={isAddingMentor}
+                onClick={() => setIsMentorModalOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            {mentorError && <p className="mb-4 text-sm text-red-600" role="alert">{mentorError}</p>}
+            <form className="task-form" onSubmit={addMentor}>
+              <div className="task-field">
+                <label className="mb-2 block text-sm font-medium" htmlFor="mentor-name">Name</label>
+                <input
+                  autoFocus
+                  className="w-full rounded-xl border border-[#e7e0f0] px-4 py-3 outline-none focus:border-[#a993e8] focus:ring-4 focus:ring-[#cdbfff]/30"
+                  id="mentor-name"
+                  onChange={(event) => setMentorName(event.target.value)}
+                  required
+                  value={mentorName}
+                />
+              </div>
+              <div className="task-field">
+                <label className="mb-2 block text-sm font-medium" htmlFor="mentor-email">Email</label>
+                <input
+                  autoComplete="email"
+                  className="w-full rounded-xl border border-[#e7e0f0] px-4 py-3 outline-none focus:border-[#a993e8] focus:ring-4 focus:ring-[#cdbfff]/30"
+                  id="mentor-email"
+                  onChange={(event) => setMentorEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={mentorEmail}
+                />
+              </div>
+              <div className="task-field">
+                <label className="mb-2 block text-sm font-medium" htmlFor="mentor-password">Password</label>
+                <input
+                  autoComplete="new-password"
+                  className="w-full rounded-xl border border-[#e7e0f0] px-4 py-3 outline-none focus:border-[#a993e8] focus:ring-4 focus:ring-[#cdbfff]/30"
+                  id="mentor-password"
+                  minLength={8}
+                  onChange={(event) => setMentorPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={mentorPassword}
+                />
+              </div>
+              <div className="modal-actions">
+                <button
+                  className="rounded-xl px-4 py-3 font-medium text-[#6e657e] hover:bg-[#f6f0ff] disabled:opacity-60"
+                  disabled={isAddingMentor}
+                  onClick={() => setIsMentorModalOpen(false)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="rounded-xl bg-[#d6f5e6] px-5 py-3 font-semibold transition hover:bg-[#c2edda] disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isAddingMentor}
+                  type="submit"
+                >
+                  {isAddingMentor ? 'Adding…' : 'Add mentor'}
                 </button>
               </div>
             </form>
